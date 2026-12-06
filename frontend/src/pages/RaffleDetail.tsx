@@ -23,7 +23,8 @@ export default function RaffleDetailPage() {
   const { id } = useParams()
   const raffleId = Number(id)
   const [raffle, setRaffle] = useState<Raffle | null>(null)
-  const [participants, setParticipants] = useState<ParticipantsPage | null>(null)
+  const [raffleDraft, setRaffleDraft] = useState<{ name: string; description: string; prize_info: string; extra_info: string } | null>(null)
+  const [participants, setParticipants = useState<ParticipantsPage | null>(null)
   const [history, setHistory] = useState<Draw[]>([])
   const [lastDraw, setLastDraw] = useState<Draw | null>(null)
   const [search, setSearch] = useState('')
@@ -180,6 +181,35 @@ export default function RaffleDetailPage() {
     }
   }
 
+  function startEditRaffle() {
+    if (!raffle) return
+    setRaffleDraft({
+      name: raffle.name,
+      description: raffle.description,
+      prize_info: raffle.prize_info,
+      extra_info: raffle.extra_info,
+    })
+  }
+
+  async function saveRaffle() {
+    if (!raffleDraft) return
+    setBusy(true); setError('')
+    try {
+      await api.updateRaffle(raffleId, {
+        name: raffleDraft.name.trim(),
+        description: raffleDraft.description.trim(),
+        prize_info: raffleDraft.prize_info.trim(),
+        extra_info: raffleDraft.extra_info.trim(),
+      })
+      setRaffleDraft(null)
+      await load()
+    } catch (ex) {
+      setError(errorMessage(ex))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   function startEditParticipant(participant: ParticipantRow) {
     setEditingParticipant(participant)
     setEditFullName(participant.full_name)
@@ -285,6 +315,7 @@ export default function RaffleDetailPage() {
           <div className="page-sub"><StatusBadge status={raffle.status} /> · Создан: {raffle.created_at}</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn" onClick={startEditRaffle} disabled={busy}>Изменить</button>
           <button className="btn" onClick={() => void archiveAction()} disabled={busy}>
             {raffle.status === 'active' ? 'В архив' : 'Восстановить'}
           </button>
@@ -368,6 +399,38 @@ export default function RaffleDetailPage() {
           onConfirm={() => void confirmDuplicatePhone()}
         >
           <p>Этот телефон уже есть в розыгрыше. Подтверди, что это ещё один номерок существующего участника.</p>
+        </Confirm>
+      )}
+
+      {raffleDraft && (
+        <Confirm
+          title="Изменить сведения о розыгрыше"
+          confirmText="Сохранить"
+          busy={busy}
+          disabled={!raffleDraft.name.trim()}
+          onCancel={() => setRaffleDraft(null)}
+          onConfirm={() => void saveRaffle()}
+        >
+          <div className="field">
+            <label>Название</label>
+            <input className="input" value={raffleDraft.name} maxLength={200}
+              onChange={(event) => setRaffleDraft((draft) => draft ? { ...draft, name: event.target.value } : draft)} />
+          </div>
+          <div className="field">
+            <label>Описание</label>
+            <textarea className="textarea" value={raffleDraft.description} maxLength={4000}
+              onChange={(event) => setRaffleDraft((draft) => draft ? { ...draft, description: event.target.value } : draft)} />
+          </div>
+          <div className="field">
+            <label>Призовой фонд</label>
+            <textarea className="textarea" value={raffleDraft.prize_info} maxLength={2000}
+              onChange={(event) => setRaffleDraft((draft) => draft ? { ...draft, prize_info: event.target.value } : draft)} />
+          </div>
+          <div className="field">
+            <label>Дополнительная информация</label>
+            <textarea className="textarea" value={raffleDraft.extra_info} maxLength={2000}
+              onChange={(event) => setRaffleDraft((draft) => draft ? { ...draft, extra_info: event.target.value } : draft)} />
+          </div>
         </Confirm>
       )}
 
