@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, ApiError, Raffle } from '../api/client'
 import { Confirm, Empty, Spinner, StatusBadge } from '../components/ui'
 
@@ -13,7 +13,11 @@ function errorText(error: unknown): string {
 }
 
 export function RafflesPage() {
-  const [status, setStatus] = useState<RaffleStatus>('all')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [status, setStatus] = useState<RaffleStatus>(() => {
+    const initial = searchParams.get('status')
+    return initial === 'active' || initial === 'archived' ? initial : 'all'
+  })
   const [raffles, setRaffles] = useState<Raffle[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -31,6 +35,13 @@ export function RafflesPage() {
       setLoading(false)
     }
   }, [status])
+
+  useEffect(() => {
+    const params = new URLSearchParams(searchParams)
+    if (status === 'all') params.delete('status')
+    else params.set('status', status)
+    setSearchParams(params, { replace: true })
+  }, [status, searchParams, setSearchParams])
 
   useEffect(() => { void load() }, [load])
 
