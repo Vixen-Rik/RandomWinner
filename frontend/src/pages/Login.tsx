@@ -97,7 +97,7 @@ export default function Login({ onLogin }: { onLogin: (username: string) => void
           <form onSubmit={changeNow}>
             <div className="alert alert-warn">
               <span className="a-icon">🔐</span>
-              <span><b>Обязательная смена пароля.</b> Используется пароль по умолчанию (admin/admin123).
+              <span><b>Обязательная смена пароля.</b> Используется пароль первичной настройки или прежний слабый пароль.
                 Задайте новый пароль длиной не менее 12 символов, чтобы защитить данные участников.</span>
             </div>
             <div className="field">
