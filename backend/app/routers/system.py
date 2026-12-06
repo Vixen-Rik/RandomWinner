@@ -1,5 +1,4 @@
 """Резервные копии, журнал действий, настройки."""
-import os
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -8,7 +7,6 @@ from ..database import get_db
 from ..models import Admin, AuditLog, BackupRecord
 from ..services.auth import get_current_admin
 from ..services.backup import create_backup, verify_backup, restore_backup, _backup_path
-from ..config import settings
 
 router = APIRouter(prefix="/api", tags=["system"])
 
