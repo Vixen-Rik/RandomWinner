@@ -7,7 +7,7 @@ on:
   pull_request:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   backend:
@@ -44,33 +44,12 @@ jobs:
           node-version: "20"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Regenerate lockfile for patched frontend packages
-        run: npm install --package-lock-only --ignore-scripts
-        working-directory: frontend
-      - name: Upload regenerated lockfile
-        uses: actions/upload-artifact@v4
-        with:
-          name: frontend-package-lock
-          path: frontend/package-lock.json
-          retention-days: 1
       - name: Install dependencies
         run: npm ci
         working-directory: frontend
-      - name: Dependency audit (diagnostic)
-        run: |
-          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
-          node -e "const a=require(process.env.RUNNER_TEMP + '/npm-audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(name + ': ' + v.severity + ', range=' + v.range + ', fix=' + JSON.stringify(v.fixAvailable) + ', via=' + JSON.stringify(v.via.map(x => typeof x === 'string' ? x : x.title)))"
+      - name: Audit production and development dependencies
+        run: npm audit --audit-level=moderate
         working-directory: frontend
       - name: Build
         run: npm run build
         working-directory: frontend
-      - name: Commit refreshed lockfile on hardening branch
-        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/security-and-sqlite-hardening'
-        run: |
-          if ! git diff --quiet -- frontend/package-lock.json; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add frontend/package-lock.json
-            git commit -m "build: lock patched frontend dependencies"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
