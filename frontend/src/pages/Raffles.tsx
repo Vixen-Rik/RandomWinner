@@ -38,6 +38,8 @@ export function RafflesPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(searchParams)
+    const currentStatus = params.get('status') || 'all'
+    if (currentStatus === status) return
     if (status === 'all') params.delete('status')
     else params.set('status', status)
     setSearchParams(params, { replace: true })
