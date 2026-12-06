@@ -3,8 +3,8 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate 
 import { createRoot } from 'react-dom/client'
 import DashboardPage from './pages/Dashboard'
 import Login from './pages/Login'
-import { Layout, Spinner, clearToken, getToken } from './components/ui'
-import { api } from './api/client'
+import { Layout, Spinner } from './components/ui'
+import { api, clearToken, getToken } from './api/client'
 import './styles.css'
 
 function NotImplementedPage() {
