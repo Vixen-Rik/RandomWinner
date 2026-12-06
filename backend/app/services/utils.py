@@ -45,3 +45,17 @@ def fmt_dt(dt) -> str:
         return ""
     # SQLite хранит naive datetime (UTC)
     return dt.strftime("%Y-%m-%d %H:%M:%S") if hasattr(dt, "strftime") else str(dt)
+
+
+def spreadsheet_safe_text(value) -> str:
+    """Return text safe to open in spreadsheet software.
+
+    Prefix formula-triggering user text with an apostrophe to prevent CSV/XLSX
+    formula injection. Values are exported as text, preserving phone numbers
+    and ticket identifiers (including leading zeroes).
+    """
+    text = "" if value is None else str(value)
+    probe = text.lstrip(" \\t\\r\\n")
+    if probe.startswith(("=", "+", "-", "@", "\\t", "\\r", "\\n")):
+        return "'" + text
+    return text
