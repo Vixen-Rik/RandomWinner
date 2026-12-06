@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate 
 import { createRoot } from 'react-dom/client'
 import DashboardPage from './pages/Dashboard'
 import Login from './pages/Login'
+import { CreateRafflePage, RafflesPage } from './pages/Raffles'
 import { Layout, Spinner } from './components/ui'
 import { api, clearToken, getToken } from './api/client'
 import './styles.css'
@@ -67,6 +68,8 @@ function AppRoutes() {
     }}>
       <Routes>
         <Route path="/" element={<DashboardPage />} />
+        <Route path="/raffles" element={<RafflesPage />} />
+        <Route path="/raffles/new" element={<CreateRafflePage />} />
         <Route path="*" element={<NotImplementedPage />} />
       </Routes>
     </Layout>
