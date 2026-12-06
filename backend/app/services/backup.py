@@ -101,19 +101,35 @@ def verify_backup(record: BackupRecord) -> tuple[bool, str]:
 
 
 def restore_backup(db: Session, record: BackupRecord, admin_username: str = "system"):
+    """Атомарное восстановление БД из резервной копии.
+
+    Порядок критичен: сначала завершаем текущую транзакцию и закрываем
+    сессию (иначе SQLite-соединение сессии будет читать старый файл и
+    держать WAL), затем освобожаем весь пул соединений, подменяем файл,
+    и только потом пишем аудит-запись в УЖЕ ВОССТАНОВЛЕННУЮ базу.
+    Раньше лог писали в старую сессию после замены файла — запись
+    терялась, а кэш SQLAlchemy возвращал состояние до восстановления,
+    пока сервер не перезапускали.
+    """
     ok, msg = verify_backup(record)
     if not ok:
         raise ValueError(f"Восстановление отменено: {msg}")
-    # 1. Создаём страховочную копию текущего состояния
+    from sqlalchemy.orm import sessionmaker
+    from ..database import engine, SessionLocal
+
+    # 1. Страховочная копия текущего состояния (в старой базе).
     create_backup(db, kind="pre-restore",
                   note=f"Автоматическая копия перед восстановлением из {record.filename}",
                   admin_username=admin_username)
-    # 2. Закрываем пул соединений и подменяем файл
-    from ..database import engine
+
+    # 2. Завершить все транзакции и закрыть соединения ДО подмены файла.
+    db.commit()
+    db.close()
     engine.dispose()
+
+    # 3. Подмена файла базы + удаление WAL/SHM старого состояния.
     dst = _db_path()
     src = os.path.join(settings.BACKUP_DIR, record.filename)
-    # Удаляем WAL/SHM рядом с целевой БД
     for suffix in ("-wal", "-shm"):
         p = dst + suffix
         if os.path.exists(p):
@@ -121,11 +137,32 @@ def restore_backup(db: Session, record: BackupRecord, admin_username: str = "sys
     tmp = dst + ".restoring"
     shutil.copy2(src, tmp)
     os.replace(tmp, dst)
-    log(db, "restore_backup", admin_username=admin_username,
-        entity_type="backup", entity_id=record.id,
-        details=f"Восстановлена БД из {record.filename}")
-    # Пересоздаём соединение
+
+    # 4. Переинициализация новой базы (WAL, FK, таблицы при необходимости).
+    from .auth import pwd_context  # noqa: F401  (гарантия доступности bcrypt)
+    from ..models import Base, Admin
+    Base.metadata.create_all(bind=engine)
     with engine.connect() as conn:
         from sqlalchemy import text
         conn.execute(text("PRAGMA journal_mode=WAL"))
+        conn.execute(text("PRAGMA foreign_keys=ON"))
         conn.commit()
+    # Если в копии не оказалось администратора — создаём дефолтного.
+    check = SessionLocal()
+    try:
+        if not check.query(Admin).first():
+            check.add(Admin(username=settings.DEFAULT_ADMIN_USERNAME,
+                            password_hash=pwd_context.hash(
+                                settings.DEFAULT_ADMIN_PASSWORD[:72])))
+            check.commit()
+    finally:
+        check.close()
+
+    # 5. Аудит — уже в восстановленной базе, свежей сессией.
+    new_db = sessionmaker(bind=engine)()
+    try:
+        log(new_db, "restore_backup", admin_username=admin_username,
+            entity_type="backup", entity_id=record.id,
+            details=f"Восстановлена БД из {record.filename}")
+    finally:
+        new_db.close()

@@ -45,16 +45,20 @@ def verify(bid: int, db: Session = Depends(get_db),
 
 
 @router.post("/backups/{bid}/restore")
-def restore(bid: int, db: Session = Depends(get_db),
+def restore(bid: int, confirm_name: str, db: Session = Depends(get_db),
             admin: Admin = Depends(get_current_admin)):
+    """Восстановление только по точному подтверждению именем файла копии."""
     rec = db.get(BackupRecord, bid)
     if not rec:
         raise HTTPException(404, "Резервная копия не найдена.")
+    if confirm_name.strip() != rec.filename.strip():
+        raise HTTPException(400, "Подтверждение не совпадает: введите точное имя файла копии.")
+    username = admin.username  # сохраняем до закрытия сессии внутри restore
     try:
-        restore_backup(db, rec, admin_username=admin.username)
+        restore_backup(db, rec, admin_username=username)
     except ValueError as e:
         raise HTTPException(400, str(e))
-    return {"ok": True, "message": "Данные восстановлены из резервной копии. Страницу следует перезагрузить."}
+    return {"ok": True, "message": "Данные восстановлены из резервной копии. Все страницы будут обновлены."}
 
 
 @router.get("/backups/{bid}/download")

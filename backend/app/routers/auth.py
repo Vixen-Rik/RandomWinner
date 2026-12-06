@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from ..database import get_db
+from ..config import settings
 from ..models import Admin, Session as SessionModel
 from ..services.auth import verify_password, create_session, get_current_admin, hash_password
 from ..services.audit import log
@@ -27,7 +28,12 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
         raise HTTPException(status_code=401, detail="Неверный логин или пароль.")
     token = create_session(db, admin)
     log(db, "login", admin_username=admin.username, details="Успешный вход")
-    return {"token": token, "username": admin.username}
+    # Безопасность: сигнализируем, что используется пароль по умолчанию —
+    # UI обязан настоятельно требовать его смены до начала работы.
+    using_default = verify_password(settings.DEFAULT_ADMIN_PASSWORD,
+                                    admin.password_hash)
+    return {"token": token, "username": admin.username,
+            "must_change_password": using_default}
 
 
 @router.post("/logout")
