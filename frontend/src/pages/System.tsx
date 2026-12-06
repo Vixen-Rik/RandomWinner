@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { ApiError, api, AuditEntry, BackupRecord, Draw, Raffle } from '../api/client'
 import { actionLabel } from './Dashboard'
 import { Empty, Spinner } from '../components/ui'
@@ -69,7 +69,6 @@ export function HistoryPage() {
 }
 
 export function BackupsPage() {
-  const navigate = useNavigate()
   const [backups, setBackups] = useState<BackupRecord[]>([])
   const [note, setNote] = useState('')
   const [loading, setLoading] = useState(true)
@@ -130,7 +129,7 @@ export function BackupsPage() {
       await api.restoreBackup(backup.id, entered)
       clearToken()
       window.alert('Данные восстановлены. Выполните повторный вход.')
-      navigate('/login', { replace: true })
+      window.location.assign('/login')
     } catch (ex) {
       setError(message(ex))
     } finally {
