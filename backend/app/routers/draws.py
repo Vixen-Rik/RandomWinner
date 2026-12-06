@@ -1,5 +1,6 @@
 """Проведение розыгрышей, история результатов, протоколы."""
 import io
+import csv
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -8,7 +9,7 @@ from ..database import get_db
 from ..models import Raffle, Participant, Ticket, Draw, DrawWinner, Admin
 from ..services.auth import get_current_admin
 from ..services.draw_engine import conduct_draw
-from ..services.utils import mask_phone, fmt_dt
+from ..services.utils import mask_phone, fmt_dt, spreadsheet_safe_text
 
 router = APIRouter(prefix="/api", tags=["draws"])
 
@@ -116,10 +117,14 @@ def draw_results_csv(draw_id: int, db: Session = Depends(get_db),
     d = db.get(Draw, draw_id)
     if not d:
         raise HTTPException(404, "Розыгрыш (запуск) не найден.")
-    rows = ["Место;Номерок;ФИО;Телефон (маскир.)"]
+    text_buffer = io.StringIO()
+    writer = csv.writer(text_buffer, delimiter=";")
+    writer.writerow(["Место", "Номерок", "ФИО", "Телефон (маскир.)"])
     for w in sorted(d.winners, key=lambda x: x.place):
-        rows.append(f'{w.place};{w.ticket_number};{w.full_name};{mask_phone(w.phone)}')
-    buf = io.BytesIO("\n".join(rows).encode("utf-8-sig"))
+        writer.writerow([spreadsheet_safe_text(v) for v in (
+            w.place, w.ticket_number, w.full_name, mask_phone(w.phone)
+        )])
+    buf = io.BytesIO(text_buffer.getvalue().encode("utf-8-sig"))
     return StreamingResponse(buf, media_type="text/csv; charset=utf-8",
                              headers={"Content-Disposition":
                                       f"attachment; filename=results_draw_{draw_id}.csv"})
