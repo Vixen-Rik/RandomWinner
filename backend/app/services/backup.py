@@ -186,7 +186,7 @@ def restore_backup(db: Session, record: BackupRecord, admin_username: str = "sys
     new_db = SessionLocal()
     try:
         log(new_db, "restore_backup", admin_username=admin_username,
-            entity_type="backup", entity_id=record.id,
+            entity_type="backup", entity_id=source_record_id,
             details=f"Восстановлена БД из {source_filename}")
     finally:
         new_db.close()
