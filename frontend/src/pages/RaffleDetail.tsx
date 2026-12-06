@@ -25,7 +25,7 @@ export default function RaffleDetailPage() {
   const raffleId = Number(id)
   const [raffle, setRaffle] = useState<Raffle | null>(null)
   const [raffleDraft, setRaffleDraft] = useState<{ name: string; description: string; prize_info: string; extra_info: string } | null>(null)
-  const [participants, setParticipants = useState<ParticipantsPage | null>(null)
+  const [participants, setParticipants] = useState<ParticipantsPage | null>(null)
   const [history, setHistory] = useState<Draw[]>([])
   const [lastDraw, setLastDraw] = useState<Draw | null>(null)
   const [search, setSearch] = useState('')
