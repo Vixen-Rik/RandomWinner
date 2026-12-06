@@ -1,0 +1,97 @@
+"""Резервные копии, журнал действий, настройки."""
+import os
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+from ..database import get_db
+from ..models import Admin, AuditLog, BackupRecord
+from ..services.auth import get_current_admin
+from ..services.backup import create_backup, verify_backup, restore_backup
+from ..config import settings
+
+router = APIRouter(prefix="/api", tags=["system"])
+
+
+class BackupIn(BaseModel):
+    note: str = ""
+
+
+@router.get("/backups")
+def list_backups(db: Session = Depends(get_db), admin: Admin = Depends(get_current_admin)):
+    recs = db.query(BackupRecord).order_by(BackupRecord.created_at.desc()).all()
+    return [{
+        "id": r.id, "filename": r.filename, "created_at": r.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+        "size_bytes": r.size_bytes, "checksum_sha256": r.checksum_sha256,
+        "kind": r.kind, "note": r.note or "",
+    } for r in recs]
+
+
+@router.post("/backups")
+def make_backup(body: BackupIn, db: Session = Depends(get_db),
+                admin: Admin = Depends(get_current_admin)):
+    rec = create_backup(db, kind="manual", note=body.note, admin_username=admin.username)
+    return {"id": rec.id, "filename": rec.filename}
+
+
+@router.post("/backups/{bid}/verify")
+def verify(bid: int, db: Session = Depends(get_db),
+           admin: Admin = Depends(get_current_admin)):
+    rec = db.get(BackupRecord, bid)
+    if not rec:
+        raise HTTPException(404, "Резервная копия не найдена.")
+    ok, msg = verify_backup(rec)
+    return {"ok": ok, "message": msg}
+
+
+@router.post("/backups/{bid}/restore")
+def restore(bid: int, db: Session = Depends(get_db),
+            admin: Admin = Depends(get_current_admin)):
+    rec = db.get(BackupRecord, bid)
+    if not rec:
+        raise HTTPException(404, "Резервная копия не найдена.")
+    try:
+        restore_backup(db, rec, admin_username=admin.username)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, "message": "Данные восстановлены из резервной копии. Страницу следует перезагрузить."}
+
+
+@router.get("/backups/{bid}/download")
+def download(bid: int, db: Session = Depends(get_db),
+             admin: Admin = Depends(get_current_admin)):
+    rec = db.get(BackupRecord, bid)
+    if not rec:
+        raise HTTPException(404, "Резервная копия не найдена.")
+    path = os.path.join(settings.BACKUP_DIR, rec.filename)
+    if not os.path.exists(path):
+        raise HTTPException(404, "Файл копии отсутствует на диске.")
+    return FileResponse(path, filename=rec.filename)
+
+
+@router.get("/audit")
+def audit_log(limit: int = 200, action: str = "", db: Session = Depends(get_db),
+              admin: Admin = Depends(get_current_admin)):
+    limit = min(max(1, limit), 1000)
+    q = db.query(AuditLog)
+    if action:
+        q = q.filter(AuditLog.action == action)
+    rows = q.order_by(AuditLog.created_at.desc()).limit(limit).all()
+    return [{
+        "id": r.id, "created_at": r.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+        "admin_username": r.admin_username, "action": r.action,
+        "entity_type": r.entity_type, "entity_id": r.entity_id,
+        "raffle_id": r.raffle_id, "details": r.details,
+    } for r in rows]
+
+
+@router.get("/settings")
+def get_settings(admin: Admin = Depends(get_current_admin)):
+    return {
+        "app_name": settings.APP_NAME,
+        "database_url": settings.DATABASE_URL,
+        "backup_dir": settings.BACKUP_DIR,
+        "auto_backup_interval_minutes": settings.AUTO_BACKUP_INTERVAL_MINUTES,
+        "max_backups_keep": settings.MAX_BACKUPS_KEEP,
+        "session_hours": settings.SESSION_HOURS,
+    }
