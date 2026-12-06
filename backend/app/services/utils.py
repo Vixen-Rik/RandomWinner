@@ -55,7 +55,7 @@ def spreadsheet_safe_text(value) -> str:
     and ticket identifiers (including leading zeroes).
     """
     text = "" if value is None else str(value)
-    probe = text.lstrip(" \\t\\r\\n")
-    if probe.startswith(("=", "+", "-", "@", "\\t", "\\r", "\\n")):
+    probe = text.lstrip(" \t\r\n")
+    if probe.startswith(("=", "+", "-", "@", "\t", "\r", "\n")):
         return "'" + text
     return text
