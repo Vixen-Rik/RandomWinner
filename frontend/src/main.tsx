@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import DashboardPage from './pages/Dashboard'
 import Login from './pages/Login'
 import { CreateRafflePage, RafflesPage } from './pages/Raffles'
+import RaffleDetailPage from './pages/RaffleDetail'
 import { Layout, Spinner } from './components/ui'
 import { api, clearToken, getToken } from './api/client'
 import './styles.css'
@@ -70,6 +71,7 @@ function AppRoutes() {
         <Route path="/" element={<DashboardPage />} />
         <Route path="/raffles" element={<RafflesPage />} />
         <Route path="/raffles/new" element={<CreateRafflePage />} />
+        <Route path="/raffles/:id" element={<RaffleDetailPage />} />
         <Route path="*" element={<NotImplementedPage />} />
       </Routes>
     </Layout>
