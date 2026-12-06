@@ -1,5 +1,6 @@
 """Аутентификация администратора: bcrypt-хэши, серверные сессионные токены."""
 import secrets as pysecrets
+from functools import lru_cache
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, HTTPException, Header, Request
@@ -31,12 +32,20 @@ def verify_password(p: str, hashed: str) -> bool:
         return False
 
 
+@lru_cache(maxsize=256)
+def _password_hash_uses_default(password_hash: str, configured_default: str) -> bool:
+    """Cache expensive bcrypt checks until the admin hash/default changes."""
+    candidates = {configured_default, "admin123"}
+    return any(
+        candidate and verify_password(candidate, password_hash)
+        for candidate in candidates
+    )
+
+
 def uses_default_password(admin: Admin) -> bool:
     """Detect configured first-run and legacy default credentials."""
-    candidates = {settings.DEFAULT_ADMIN_PASSWORD, "admin123"}
-    return any(
-        candidate and verify_password(candidate, admin.password_hash)
-        for candidate in candidates
+    return _password_hash_uses_default(
+        admin.password_hash, settings.DEFAULT_ADMIN_PASSWORD
     )
 
 
