@@ -5,8 +5,8 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
 from app.database import engine as app_engine
-from app.models import Base, Participant, Raffle, Ticket
-from app.services.auth import hash_password, verify_password
+from app.models import Admin, Base, Participant, Raffle, Ticket
+from app.services.auth import hash_password, verify_password, uses_default_password
 from app.services.backup import _backup_path
 from app.services.draw_engine import conduct_draw
 from app.services.utils import spreadsheet_safe_text
@@ -21,6 +21,20 @@ def test_bcrypt_rejects_inputs_over_72_utf8_bytes():
     assert not verify_password(password + "x" * 100, password_hash)
     with pytest.raises(ValueError):
         hash_password("я" * 40)
+
+
+def test_legacy_default_admin_password_is_detected():
+    admin = Admin(username="admin", password_hash=hash_password("admin123"))
+    assert uses_default_password(admin)
+
+
+def test_configured_initial_admin_password_is_detected(monkeypatch):
+    monkeypatch.setattr(settings, "DEFAULT_ADMIN_PASSWORD", "configured-secure-admin-password")
+    admin = Admin(
+        username="admin",
+        password_hash=hash_password("configured-secure-admin-password"),
+    )
+    assert uses_default_password(admin)
 
 
 def test_sqlite_foreign_keys_are_enabled_on_each_connection():
