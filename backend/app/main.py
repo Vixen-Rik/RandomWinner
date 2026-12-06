@@ -2,7 +2,7 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -85,7 +85,14 @@ if FRONTEND_DIST.exists():
 
     @app.get("/{full_path:path}")
     def spa(full_path: str):
-        file = FRONTEND_DIST / full_path
+        frontend_root = FRONTEND_DIST.resolve()
+        file = (frontend_root / full_path).resolve()
+        try:
+            file.relative_to(frontend_root)
+        except ValueError:
+            # Never serve files outside the built frontend directory.
+            raise HTTPException(status_code=404, detail="Страница не найдена.")
+
         if full_path and file.is_file():
             return FileResponse(file)
-        return FileResponse(FRONTEND_DIST / "index.html")
+        return FileResponse(frontend_root / "index.html")
