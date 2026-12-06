@@ -22,8 +22,12 @@ def hash_password(p: str) -> str:
 
 def verify_password(p: str, hashed: str) -> bool:
     try:
-        return pwd_context.verify(p[:72], hashed)
-    except ValueError:
+        # Match the same byte-length rule used when hashing. Do not silently
+        # accept arbitrary suffixes after bcrypt's 72-byte input limit.
+        if len(p.encode("utf-8")) > 72:
+            return False
+        return pwd_context.verify(p, hashed)
+    except (ValueError, UnicodeEncodeError):
         return False
 
 
