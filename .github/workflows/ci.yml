@@ -7,7 +7,7 @@ on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   backend:
@@ -64,3 +64,13 @@ jobs:
       - name: Build
         run: npm run build
         working-directory: frontend
+      - name: Commit refreshed lockfile on hardening branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/security-and-sqlite-hardening'
+        run: |
+          if ! git diff --quiet -- frontend/package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add frontend/package-lock.json
+            git commit -m "build: lock patched frontend dependencies"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
