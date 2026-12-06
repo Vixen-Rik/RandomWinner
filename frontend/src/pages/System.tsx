@@ -22,10 +22,10 @@ export function HistoryPage() {
     setLoading(true)
     setError('')
     try {
-      const raffles = await api.listRaffles('all')
-      const grouped = await Promise.all(raffles.map(async (raffle) => {
-        const draws = await api.drawHistory(raffle.id)
-        return draws.map((draw) => ({ raffle, draw }))
+      const raffles: Raffle[] = await api.listRaffles('all')
+      const grouped = await Promise.all(raffles.map(async (raffle: Raffle): Promise<{ raffle: Raffle; draw: Draw }[]> => {
+        const draws: Draw[] = await api.drawHistory(raffle.id)
+        return draws.map((draw: Draw) => ({ raffle, draw }))
       }))
       setRows(grouped.flat().sort((a, b) => b.draw.conducted_at.localeCompare(a.draw.conducted_at)))
     } catch (ex) {
