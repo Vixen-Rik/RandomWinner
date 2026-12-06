@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiError, api, Draw, ParticipantRow, ParticipantsPage, Raffle } from '../api/client'
+import { ApiError, api, Draw, ImportPreview, ParticipantRow, ParticipantsPage, Raffle } from '../api/client'
 import { Confirm, Empty, Spinner, StatusBadge } from '../components/ui'
 
 function errorMessage(error: unknown): string {
@@ -36,6 +36,9 @@ export default function RaffleDetailPage() {
   const [phone, setPhone] = useState('')
   const [comment, setComment] = useState('')
   const [duplicatePhonePending, setDuplicatePhonePending] = useState(false)
+  const [importFile, setImportFile] = useState<File | null>(null)
+  const [importPreview, setImportPreview] = useState<ImportPreview | null>(null)
+  const [importMessage, setImportMessage] = useState('')
   const [winnersCount, setWinnersCount] = useState(1)
   const [uniqueWinner, setUniqueWinner] = useState(true)
 
@@ -99,8 +102,6 @@ export default function RaffleDetailPage() {
     setDuplicatePhonePending(false)
     // The duplicate-phone warning has been reviewed; repeat the same request
     // with an explicit one-time confirmation.
-    const form = document.getElementById('participant-form') as HTMLFormElement | null
-    if (!form) return
     setBusy(true)
     setError('')
     try {
@@ -115,6 +116,40 @@ export default function RaffleDetailPage() {
       setFullName('')
       setPhone('')
       setComment('')
+      setPage(1)
+      await load()
+    } catch (ex) {
+      setError(errorMessage(ex))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function prepareImport() {
+    if (!importFile) return
+    setBusy(true)
+    setError('')
+    setImportMessage('')
+    try {
+      setImportPreview(await api.importPreview(raffleId, importFile))
+    } catch (ex) {
+      setError(errorMessage(ex))
+      setImportPreview(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function applyImport() {
+    if (!importFile || !importPreview) return
+    setBusy(true)
+    setError('')
+    setImportMessage('')
+    try {
+      const result = await api.importApply(raffleId, importFile)
+      setImportMessage(`Импорт завершён: добавлено ${result.added}, пропущено ${result.skipped}.`)
+      setImportFile(null)
+      setImportPreview(null)
       setPage(1)
       await load()
     } catch (ex) {
@@ -308,6 +343,47 @@ export default function RaffleDetailPage() {
             <button className="btn btn-sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>←</button>
             <span>Страница {participants.page} из {participants.pages}</span>
             <button className="btn btn-sm" disabled={page >= participants.pages} onClick={() => setPage((p) => Math.min(participants.pages, p + 1))}>→</button>
+          </div>
+        )}
+      </div>
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <div className="card-title">📥 Импорт участников из CSV / Excel</div>
+        <p className="hint">Ожидаемые столбцы: Номерок, ФИО, Телефон, Комментарий. Максимум 10 МБ и 50 000 строк.</p>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+          <input type="file" accept=".csv,.xlsx" disabled={busy || raffle.status !== 'active'}
+            onChange={(event) => {
+              setImportFile(event.target.files?.[0] || null)
+              setImportPreview(null)
+              setImportMessage('')
+            }} />
+          <button className="btn" type="button" disabled={!importFile || busy || raffle.status !== 'active'}
+            onClick={() => void prepareImport()}>
+            {busy ? 'Проверяем…' : 'Предпросмотр'}
+          </button>
+          {importPreview && <button className="btn btn-primary" type="button" disabled={busy}
+            onClick={() => void applyImport()}>
+            {busy ? 'Импортируем…' : 'Применить импорт'}
+          </button>}
+        </div>
+        {importMessage && <div className="alert alert-success" style={{ marginTop: 12 }}>{importMessage}</div>}
+        {importPreview && (
+          <div style={{ marginTop: 12 }}>
+            <div className="tag">
+              Всего строк: {importPreview.total} · готово: {importPreview.ok} · дубликаты номерков: {importPreview.duplicate_ticket} · повторные телефоны: {importPreview.duplicate_phone} · ошибки: {importPreview.invalid}
+            </div>
+            <div className="table-wrap" style={{ marginTop: 8, maxHeight: 320, overflowY: 'auto' }}>
+              <table className="tbl">
+                <thead><tr><th>Строка</th><th>Номерок</th><th>ФИО</th><th>Статус</th><th>Комментарий</th></tr></thead>
+                <tbody>{importPreview.items.slice(0, 100).map((item) => (
+                  <tr key={item.row}>
+                    <td>{item.row}</td><td>{item.ticket}</td><td>{item.name}</td>
+                    <td>{item.status}</td><td>{item.messages.join(' ')}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+            {importPreview.items.length > 100 && <div className="hint">Показаны первые 100 строк предпросмотра.</div>}
           </div>
         )}
       </div>
