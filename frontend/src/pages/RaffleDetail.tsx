@@ -174,6 +174,30 @@ export default function RaffleDetailPage() {
     }
   }
 
+  async function toggleParticipant(participant: ParticipantRow) {
+    setBusy(true); setError('')
+    try {
+      await api.setParticipantActive(raffleId, participant.id, !participant.is_active)
+      await load()
+    } catch (ex) {
+      setError(errorMessage(ex))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggleTicket(participant: ParticipantRow, ticket: ParticipantRow['tickets'][number]) {
+    setBusy(true); setError('')
+    try {
+      await api.updateTicket(raffleId, participant.id, ticket.id, ticket.is_active)
+      await load()
+    } catch (ex) {
+      setError(errorMessage(ex))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function archiveAction() {
     if (!raffle) return
     setBusy(true)
@@ -326,14 +350,26 @@ export default function RaffleDetailPage() {
         ) : (
           <div className="table-wrap">
             <table className="tbl">
-              <thead><tr><th>Номерки</th><th>ФИО</th><th>Телефон</th><th>Активных</th><th>Статус</th></tr></thead>
+              <thead><tr><th>Номерки</th><th>ФИО</th><th>Телефон</th><th>Активных</th><th>Статус</th><th>Действия</th></tr></thead>
               <tbody>{participantRows.map((participant) => <tr key={participant.id}>
                 <td><div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                  {participant.tickets.map((ticket) => <span key={ticket.id} className={`ticket-badge${ticket.is_active && participant.is_active ? '' : ' off'}`}>{ticket.number}</span>)}
+                  {participant.tickets.map((ticket) => (
+                    <button type="button" key={ticket.id}
+                      className={`ticket-badge${ticket.is_active && participant.is_active ? '' : ' off'}`}
+                      title={ticket.is_active ? 'Отменить номерок' : 'Вернуть номерок'}
+                      disabled={busy || !participant.is_active}
+                      onClick={() => void toggleTicket(participant, ticket)}>
+                      {ticket.number}
+                    </button>
+                  ))}
                 </div></td>
                 <td>{participant.full_name}</td><td>{participant.phone}</td>
                 <td>{participant.active_count}</td>
                 <td>{participant.is_active ? <span className="badge badge-green">Активен</span> : <span className="badge badge-gray">Снят</span>}</td>
+                <td><button type="button" className="btn btn-sm" disabled={busy}
+                  onClick={() => void toggleParticipant(participant)}>
+                  {participant.is_active ? 'Снять' : 'Вернуть'}
+                </button></td>
               </tr>)}</tbody>
             </table>
           </div>
