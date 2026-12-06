@@ -39,7 +39,8 @@ def conduct_draw(db: Session, raffle_id: int, winners_count: int,
     if not tickets:
         raise ValueError("В розыгрыше нет ни одного активного номерка. Добавьте участников или проверьте, что номерки не отменены.")
 
-    # Count only people who actually have at least one eligible ticket.\n    unique_people = len({t.participant_id for t in tickets})
+    # Count only people who actually have at least one eligible ticket.
+    unique_people = len({t.participant_id for t in tickets})
     max_possible = unique_people if unique_winner_per_person else len(tickets)
     if winners_count > max_possible:
         raise ValueError(
