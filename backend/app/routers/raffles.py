@@ -29,8 +29,12 @@ def raffle_out(db: Session, r: Raffle, with_counts=True) -> dict:
             Participant.raffle_id == r.id).scalar() or 0
         d["tickets_total"] = db.query(func.count(Ticket.id)).filter(
             Ticket.raffle_id == r.id).scalar() or 0
-        d["tickets_active"] = db.query(func.count(Ticket.id)).filter(
-            Ticket.raffle_id == r.id, Ticket.is_active.is_(True)).scalar() or 0
+        d["tickets_active"] = db.query(func.count(Ticket.id)).join(
+            Participant, Ticket.participant_id == Participant.id).filter(
+                Ticket.raffle_id == r.id,
+                Ticket.is_active.is_(True),
+                Participant.is_active.is_(True),
+            ).scalar() or 0
         d["draws_count"] = db.query(func.count(Draw.id)).filter(
             Draw.raffle_id == r.id).scalar() or 0
     return d
@@ -141,8 +145,11 @@ def dashboard(db: Session = Depends(get_db),
         Raffle.status == "active").scalar() or 0
     participants_total = db.query(func.count(Participant.id)).scalar() or 0
     tickets_total = db.query(func.count(Ticket.id)).scalar() or 0
-    tickets_active = db.query(func.count(Ticket.id)).filter(
-        Ticket.is_active.is_(True)).scalar() or 0
+    tickets_active = db.query(func.count(Ticket.id)).join(
+        Participant, Ticket.participant_id == Participant.id).filter(
+            Ticket.is_active.is_(True),
+            Participant.is_active.is_(True),
+        ).scalar() or 0
     recent_draws = (db.query(Draw).order_by(Draw.conducted_at.desc()).limit(8).all())
     out = []
     for d in recent_draws:
