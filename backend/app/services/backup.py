@@ -9,7 +9,6 @@ import hashlib
 import os
 import shutil
 import sqlite3
-import re
 from datetime import datetime, timezone
 from pathlib import Path
 from sqlalchemy.orm import Session
@@ -25,11 +24,19 @@ def _db_path() -> str:
 
 
 def _backup_path(filename: str) -> str | None:
-    """Resolve only application-generated backup filenames (no path traversal)."""
-    if not filename or not re.fullmatch(r"raffle_backup_[0-9]{8}_[0-9]{6}_[0-9]{6}\\.db", filename):
+    """Resolve only timestamp-based application backup names."""
+    prefix = "raffle_backup_"
+    suffix = ".db"
+    if not filename.startswith(prefix) or not filename.endswith(suffix):
         return None
+    timestamp = filename[len(prefix):-len(suffix)]
+    parts = timestamp.split("_")
+    if (len(parts) != 3 or tuple(map(len, parts)) != (8, 6, 6)
+            or not all(part.isdigit() for part in parts)):
+        return None
+    # The validated timestamp alphabet contains digits and underscores only,
+    # so the resulting path cannot escape BACKUP_DIR.
     return os.path.join(settings.BACKUP_DIR, filename)
-
 
 def sha256_file(path: str) -> str:
     h = hashlib.sha256()
