@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api, Draw, ImportPreview, ParticipantRow, ParticipantsPage, Raffle } from '../api/client'
 import { Confirm, Empty, Spinner, StatusBadge } from '../components/ui'
 
@@ -21,6 +21,7 @@ function conflictCode(error: unknown): string {
 
 export default function RaffleDetailPage() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const raffleId = Number(id)
   const [raffle, setRaffle] = useState<Raffle | null>(null)
   const [raffleDraft, setRaffleDraft] = useState<{ name: string; description: string; prize_info: string; extra_info: string } | null>(null)
@@ -281,6 +282,25 @@ export default function RaffleDetailPage() {
     }
   }
 
+  async function deleteRaffle() {
+    if (!raffle) return
+    const entered = window.prompt(`Для полного удаления введите точное название розыгрыша:\n${raffle.name}`)
+    if (entered === null) return
+    if (entered.trim() !== raffle.name.trim()) {
+      setError('Название не совпадает. Удаление отменено.')
+      return
+    }
+    setBusy(true); setError('')
+    try {
+      await api.deleteRaffle(raffleId, entered)
+      navigate('/raffles', { replace: true })
+    } catch (ex) {
+      setError(errorMessage(ex))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function archiveAction() {
     if (!raffle) return
     setBusy(true)
@@ -318,6 +338,9 @@ export default function RaffleDetailPage() {
           <button className="btn" onClick={startEditRaffle} disabled={busy}>Изменить</button>
           <button className="btn" onClick={() => void archiveAction()} disabled={busy}>
             {raffle.status === 'active' ? 'В архив' : 'Восстановить'}
+          </button>
+          <button className="btn btn-danger" onClick={() => void deleteRaffle()} disabled={busy}>
+            Удалить
           </button>
           <button className="btn" onClick={() => void api.exportParticipantsCsv(raffleId)}>Экспорт CSV</button>
           <button className="btn" onClick={() => void api.exportParticipantsXlsx(raffleId)}>Экспорт Excel</button>
