@@ -97,12 +97,17 @@ def test_draw_selects_distinct_people_when_unique_winner_rule_enabled(draw_sessi
         raffle_id=raffle.id, full_name="Участник 2", phone="+79990000002",
         phone_normalized="79990000002",
     )
-    draw_session.add_all([first, second])
+    no_active_ticket = Participant(
+        raffle_id=raffle.id, full_name="Без активного номерка", phone="+79990000003",
+        phone_normalized="79990000003",
+    )
+    draw_session.add_all([first, second, no_active_ticket])
     draw_session.flush()
     draw_session.add_all([
         Ticket(raffle_id=raffle.id, participant_id=first.id, number="001"),
         Ticket(raffle_id=raffle.id, participant_id=first.id, number="002"),
         Ticket(raffle_id=raffle.id, participant_id=second.id, number="003"),
+        Ticket(raffle_id=raffle.id, participant_id=no_active_ticket.id, number="004", is_active=False),
     ])
     draw_session.commit()
 
@@ -114,6 +119,7 @@ def test_draw_selects_distinct_people_when_unique_winner_rule_enabled(draw_sessi
     assert len(draw.winners) == 2
     assert len({winner.participant_id for winner in draw.winners}) == 2
     assert draw.tickets_count == 3
+    assert draw.participants_count == 2
 
 
 def test_draw_rejects_more_unique_winners_than_people(draw_session):
