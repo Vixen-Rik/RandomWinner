@@ -36,6 +36,12 @@ export default function RaffleDetailPage() {
   const [phone, setPhone] = useState('')
   const [comment, setComment] = useState('')
   const [duplicatePhonePending, setDuplicatePhonePending] = useState(false)
+  const [editingParticipant, setEditingParticipant] = useState<ParticipantRow | null>(null)
+  const [editFullName, setEditFullName] = useState('')
+  const [editPhone, setEditPhone] = useState('')
+  const [editComment, setEditComment] = useState('')
+  const [duplicatePhoneEditPending, setDuplicatePhoneEditPending] = useState(false)
+  const [deleteCandidate, setDeleteCandidate] = useState<ParticipantRow | null>(null)
   const [importFile, setImportFile] = useState<File | null>(null)
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null)
   const [importMessage, setImportMessage] = useState('')
@@ -169,6 +175,53 @@ export default function RaffleDetailPage() {
       await load()
     } catch (ex) {
       setError(errorMessage(ex))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function startEditParticipant(participant: ParticipantRow) {
+    setEditingParticipant(participant)
+    setEditFullName(participant.full_name)
+    setEditPhone(participant.phone)
+    setEditComment(participant.comment || '')
+    setDuplicatePhoneEditPending(false)
+  }
+
+  async function saveParticipant(allowDuplicatePhone = false) {
+    if (!editingParticipant) return
+    setBusy(true); setError('')
+    try {
+      await api.editParticipant(raffleId, editingParticipant.id, {
+        full_name: editFullName.trim(),
+        phone: editPhone.trim(),
+        comment: editComment.trim(),
+        allow_duplicate_phone: allowDuplicatePhone,
+      })
+      setEditingParticipant(null)
+      setDuplicatePhoneEditPending(false)
+      await load()
+    } catch (ex) {
+      if (!allowDuplicatePhone && conflictCode(ex) === 'DUPLICATE_PHONE') {
+        setDuplicatePhoneEditPending(true)
+      } else {
+        setError(errorMessage(ex))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function deleteParticipant() {
+    if (!deleteCandidate) return
+    setBusy(true); setError('')
+    try {
+      await api.deleteParticipant(raffleId, deleteCandidate.id)
+      setDeleteCandidate(null)
+      await load()
+    } catch (ex) {
+      setError(errorMessage(ex))
+      setDeleteCandidate(null)
     } finally {
       setBusy(false)
     }
@@ -318,6 +371,59 @@ export default function RaffleDetailPage() {
         </Confirm>
       )}
 
+      {editingParticipant && (
+        <Confirm
+          title={`Изменить участника — ${editingParticipant.full_name}`}
+          confirmText="Сохранить"
+          busy={busy}
+          disabled={!editFullName.trim() || editFullName.trim().length < 2 || !editPhone.trim()}
+          onCancel={() => { setEditingParticipant(null); setDuplicatePhoneEditPending(false) }}
+          onConfirm={() => void saveParticipant()}
+        >
+          <div className="field">
+            <label>ФИО</label>
+            <input className="input" value={editFullName} maxLength={200}
+              onChange={(event) => setEditFullName(event.target.value)} />
+          </div>
+          <div className="field">
+            <label>Телефон</label>
+            <input className="input" value={editPhone} maxLength={32}
+              onChange={(event) => setEditPhone(event.target.value)} />
+          </div>
+          <div className="field">
+            <label>Комментарий</label>
+            <textarea className="textarea" value={editComment} maxLength={2000}
+              onChange={(event) => setEditComment(event.target.value)} />
+          </div>
+          <p className="hint">История уже проведённых розыгрышей сохраняет прежние данные победителя.</p>
+        </Confirm>
+      )}
+
+      {duplicatePhoneEditPending && editingParticipant && (
+        <Confirm
+          title="Телефон уже зарегистрирован"
+          confirmText="Сохранить всё равно"
+          busy={busy}
+          onCancel={() => setDuplicatePhoneEditPending(false)}
+          onConfirm={() => void saveParticipant(true)}
+        >
+          <p>Такой телефон уже используется другим участником этого розыгрыша. Подтверди, что это не ошибка.</p>
+        </Confirm>
+      )}
+
+      {deleteCandidate && (
+        <Confirm
+          title={`Удалить участника «${deleteCandidate.full_name}»?`}
+          danger
+          confirmText="Удалить"
+          busy={busy}
+          onCancel={() => setDeleteCandidate(null)}
+          onConfirm={() => void deleteParticipant()}
+        >
+          <p>Будут удалены карточка участника и все его номерки. Если участник уже выигрывал, сервер запретит удаление, чтобы не повредить историю результатов.</p>
+        </Confirm>
+      )}
+
       {lastDraw && (
         <div className="card" style={{ marginTop: 16 }}>
           <div className="card-title">🎉 Результаты последнего розыгрыша</div>
@@ -366,10 +472,16 @@ export default function RaffleDetailPage() {
                 <td>{participant.full_name}</td><td>{participant.phone}</td>
                 <td>{participant.active_count}</td>
                 <td>{participant.is_active ? <span className="badge badge-green">Активен</span> : <span className="badge badge-gray">Снят</span>}</td>
-                <td><button type="button" className="btn btn-sm" disabled={busy}
-                  onClick={() => void toggleParticipant(participant)}>
-                  {participant.is_active ? 'Снять' : 'Вернуть'}
-                </button></td>
+                <td><div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-sm" disabled={busy}
+                    onClick={() => startEditParticipant(participant)}>Изменить</button>
+                  <button type="button" className="btn btn-sm" disabled={busy}
+                    onClick={() => void toggleParticipant(participant)}>
+                    {participant.is_active ? 'Снять' : 'Вернуть'}
+                  </button>
+                  <button type="button" className="btn btn-sm btn-danger" disabled={busy}
+                    onClick={() => setDeleteCandidate(participant)}>Удалить</button>
+                </div></td>
               </tr>)}</tbody>
             </table>
           </div>
