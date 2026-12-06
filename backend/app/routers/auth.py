@@ -2,9 +2,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from ..database import get_db
-from ..config import settings
 from ..models import Admin, Session as SessionModel
-from ..services.auth import verify_password, create_session, get_current_admin, hash_password
+from ..services.auth import verify_password, create_session, get_current_admin, hash_password, uses_default_password
 from ..services.audit import log
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -28,11 +27,9 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
         raise HTTPException(status_code=401, detail="Неверный логин или пароль.")
     token = create_session(db, admin)
     log(db, "login", admin_username=admin.username, details="Успешный вход")
-    # Старые установки с паролем, ранее заданным как DEFAULT_ADMIN_PASSWORD,
-    # продолжают получать сигнал о необходимости смены, если значение задано.
-    using_default = bool(settings.DEFAULT_ADMIN_PASSWORD) and verify_password(
-        settings.DEFAULT_ADMIN_PASSWORD, admin.password_hash
-    )
+    # Detect both configured first-run credentials and the legacy admin123
+    # hash used by existing installations before this hardening change.
+    using_default = uses_default_password(admin)
     return {"token": token, "username": admin.username,
             "must_change_password": using_default}
 
