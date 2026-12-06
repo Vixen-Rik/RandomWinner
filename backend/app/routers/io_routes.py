@@ -79,7 +79,7 @@ def _parse_upload(content: bytes, filename: str) -> list[list[str]]:
         try:
             ws = wb.active
             for i, row in enumerate(ws.iter_rows(values_only=True)):
-                if i > MAX_IMPORT_ROWS:
+                if i >= MAX_IMPORT_ROWS:
                     raise ValueError(f"В файле слишком много строк (максимум {MAX_IMPORT_ROWS}).")
                 vals = [("" if c is None else str(c)).strip() for c in row[:4]]
                 if i == 0 and vals and vals[0].lower() in ("номерок", "ticket", "№"):
@@ -116,8 +116,10 @@ def _parse_upload(content: bytes, filename: str) -> list[list[str]]:
 
 async def _read_import_file(file: UploadFile) -> bytes:
     """Read at most the configured upload limit plus one byte."""
-    content = await file.read(MAX_IMPORT_SIZE_BYTES + 1)
-    await file.close()
+    try:
+        content = await file.read(MAX_IMPORT_SIZE_BYTES + 1)
+    finally:
+        await file.close()
     if len(content) > MAX_IMPORT_SIZE_BYTES:
         raise HTTPException(413, "Файл слишком большой (макс. 10 МБ).")
     return content
