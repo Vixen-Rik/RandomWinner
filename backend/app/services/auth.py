@@ -14,7 +14,10 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
 def hash_password(p: str) -> str:
-    return pwd_context.hash(p[:72])  # bcrypt лимит 72 байта
+    # bcrypt ограничивает пароль 72 байтами, а не 72 символами.
+    if len(p.encode("utf-8")) > 72:
+        raise ValueError("Пароль не должен превышать 72 байта в кодировке UTF-8.")
+    return pwd_context.hash(p)
 
 
 def verify_password(p: str, hashed: str) -> bool:
