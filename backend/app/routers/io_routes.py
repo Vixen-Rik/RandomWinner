@@ -8,7 +8,10 @@ from ..database import get_db
 from ..models import Raffle, Participant, Ticket, Admin
 from ..services.auth import get_current_admin
 from ..services.audit import log
-from ..services.utils import normalize_phone, fmt_dt, validate_ticket_number
+from ..services.utils import normalize_phone, fmt_dt, validate_ticket_number, spreadsheet_safe_text
+
+MAX_IMPORT_SIZE_BYTES = 10 * 1024 * 1024
+MAX_IMPORT_ROWS = 50_000
 
 router = APIRouter(prefix="/api/raffles/{rid}", tags=["io"])
 
@@ -24,9 +27,11 @@ def export_csv(rid: int, db: Session = Depends(get_db),
     w.writerow(["Номерок", "ФИО", "Телефон", "Дата регистрации", "Статус", "Комментарий"])
     for p in parts:
         for t in p.tickets:
-            w.writerow([t.number, p.full_name, p.phone, fmt_dt(p.registered_at),
-                        "активен" if (t.is_active and p.is_active) else "отменён",
-                        p.comment or ""])
+            w.writerow([spreadsheet_safe_text(v) for v in (
+                t.number, p.full_name, p.phone, fmt_dt(p.registered_at),
+                "активен" if (t.is_active and p.is_active) else "отменён",
+                p.comment or "",
+            )])
     data = buf.getvalue().encode("utf-8-sig")
     return StreamingResponse(io.BytesIO(data), media_type="text/csv; charset=utf-8",
                              headers={"Content-Disposition": f"attachment; filename=participants_{rid}.csv"})
@@ -45,9 +50,14 @@ def export_xlsx(rid: int, db: Session = Depends(get_db),
     parts = db.query(Participant).filter(Participant.raffle_id == rid).all()
     for p in parts:
         for t in p.tickets:
-            ws.append([t.number, p.full_name, p.phone, fmt_dt(p.registered_at),
-                       "активен" if (t.is_active and p.is_active) else "отменён",
-                       p.comment or ""])
+            ws.append([spreadsheet_safe_text(v) for v in (
+                t.number, p.full_name, p.phone, fmt_dt(p.registered_at),
+                "активен" if (t.is_active and p.is_active) else "отменён",
+                p.comment or "",
+            )])
+            # Treat every exported field as text to preserve identifiers/phones.
+            for cell in ws[ws.max_row]:
+                cell.number_format = "@"
     out = io.BytesIO()
     wb.save(out)
     out.seek(0)
@@ -62,35 +72,55 @@ def _parse_upload(content: bytes, filename: str) -> list[list[str]]:
     rows: list[list[str]] = []
     if name.endswith(".xlsx"):
         from openpyxl import load_workbook
-        wb = load_workbook(io.BytesIO(content), read_only=True)
-        ws = wb.active
-        for i, row in enumerate(ws.iter_rows(values_only=True)):
-            vals = [("" if c is None else str(c)).strip() for c in row[:4]]
-            if i == 0 and vals and vals[0].lower() in ("номерок", "ticket", "№"):
-                continue
-            if any(vals):
-                rows.append(vals + [""] * (4 - len(vals)))
-        wb.close()
-    else:
-        text = None
+        try:
+            wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+        except Exception as exc:
+            raise ValueError("Файл Excel повреждён или имеет неподдерживаемый формат.") from exc
+        try:
+            ws = wb.active
+            for i, row in enumerate(ws.iter_rows(values_only=True)):
+                if i > MAX_IMPORT_ROWS:
+                    raise ValueError(f"В файле слишком много строк (максимум {MAX_IMPORT_ROWS}).")
+                vals = [("" if c is None else str(c)).strip() for c in row[:4]]
+                if i == 0 and vals and vals[0].lower() in ("номерок", "ticket", "№"):
+                    continue
+                if any(vals):
+                    rows.append(vals + [""] * (4 - len(vals)))
+        finally:
+            wb.close()
+    elif name.endswith(".csv"):
+        decoded = None
         for enc in ("utf-8-sig", "cp1251", "utf-8"):
             try:
-                text = content.decode(enc)
+                decoded = content.decode(enc)
                 break
             except UnicodeDecodeError:
                 continue
-        if text is None:
+        if decoded is None:
             raise ValueError("Не удалось определить кодировку CSV-файла (поддерживаются UTF-8, CP1251).")
-        sample = text[:4096]
+        sample = decoded[:4096]
         delim = ";" if sample.count(";") >= sample.count(",") else ","
-        reader = csv.reader(io.StringIO(text), delimiter=delim)
+        reader = csv.reader(io.StringIO(decoded), delimiter=delim)
         for i, row in enumerate(reader):
+            if i > MAX_IMPORT_ROWS:
+                raise ValueError(f"В файле слишком много строк (максимум {MAX_IMPORT_ROWS}).")
             vals = [(c or "").strip() for c in row[:4]]
             if i == 0 and vals and vals[0].lower() in ("номерок", "ticket", "№"):
                 continue
             if any(vals):
                 rows.append(vals + [""] * (4 - len(vals)))
+    else:
+        raise ValueError("Поддерживаются только файлы CSV и XLSX.")
     return rows
+
+
+async def _read_import_file(file: UploadFile) -> bytes:
+    """Read at most the configured upload limit plus one byte."""
+    content = await file.read(MAX_IMPORT_SIZE_BYTES + 1)
+    await file.close()
+    if len(content) > MAX_IMPORT_SIZE_BYTES:
+        raise HTTPException(413, "Файл слишком большой (макс. 10 МБ).")
+    return content
 
 
 def _preview_import(db: Session, rid: int, rows: list[list[str]]) -> dict:
@@ -158,9 +188,7 @@ async def import_preview(rid: int, file: UploadFile = File(...),
                          admin: Admin = Depends(get_current_admin)):
     if not db.get(Raffle, rid):
         raise HTTPException(404, "Розыгрыш не найден.")
-    content = await file.read()
-    if len(content) > 10 * 1024 * 1024:
-        raise HTTPException(413, "Файл слишком большой (макс. 10 МБ).")
+    content = await _read_import_file(file)
     try:
         rows = _parse_upload(content, file.filename or "")
     except ValueError as e:
@@ -179,11 +207,13 @@ async def import_apply(rid: int, file: UploadFile = File(...),
     трактуются как «ещё один номерок тому же участнику»."""
     if not db.get(Raffle, rid):
         raise HTTPException(404, "Розыгрыш не найден.")
-    content = await file.read()
+    content = await _read_import_file(file)
     try:
         rows = _parse_upload(content, file.filename or "")
     except ValueError as e:
         raise HTTPException(422, str(e))
+    if not rows:
+        raise HTTPException(422, "Файл пуст или не содержит данных.")
     preview = _preview_import(db, rid, rows)
     by_status = {i["row"]: i for i in preview["items"]}
 
