@@ -1,11 +1,17 @@
 """Конфигурация приложения Aroma Shopping Raffle."""
 from pathlib import Path
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent  # /workspace
 
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=BASE_DIR / "backend" / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
     APP_NAME: str = "Aroma Shopping — Розыгрыши"
     DATABASE_URL: str = f"sqlite:///{BASE_DIR / 'data' / 'raffle.db'}"
     BACKUP_DIR: str = str(BASE_DIR / "data" / "backups")
