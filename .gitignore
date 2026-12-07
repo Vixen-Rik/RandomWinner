@@ -21,3 +21,7 @@ frontend/dist/
 # Local OS/editor files
 .DS_Store
 .vscode/
+
+# Local logs and build metadata
+*.log
+*.tsbuildinfo
