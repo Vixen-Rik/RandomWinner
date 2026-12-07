@@ -1,5 +1,4 @@
 """Резервные копии, журнал действий, настройки."""
-import os
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -7,8 +6,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Admin, AuditLog, BackupRecord
 from ..services.auth import get_current_admin
-from ..services.backup import create_backup, verify_backup, restore_backup
-from ..config import settings
+from ..services.backup import create_backup, verify_backup, restore_backup, _backup_path
 
 router = APIRouter(prefix="/api", tags=["system"])
 
@@ -67,9 +65,9 @@ def download(bid: int, db: Session = Depends(get_db),
     rec = db.get(BackupRecord, bid)
     if not rec:
         raise HTTPException(404, "Резервная копия не найдена.")
-    path = os.path.join(settings.BACKUP_DIR, rec.filename)
-    if not os.path.exists(path):
-        raise HTTPException(404, "Файл копии отсутствует на диске.")
+    path = _backup_path(rec.filename)
+    if path is None or not os.path.isfile(path):
+        raise HTTPException(404, "Файл копии отсутствует или имеет некорректное имя.")
     return FileResponse(path, filename=rec.filename)
 
 

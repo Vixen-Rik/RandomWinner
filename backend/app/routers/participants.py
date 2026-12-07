@@ -1,7 +1,7 @@
 """Управление участниками и номерками. Ключевая логика проверки дубликатов."""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.exc import IntegrityError
 from ..database import get_db
 from ..models import Raffle, Participant, Ticket, Admin
@@ -119,13 +119,21 @@ def add_participant(rid: int, body: ParticipantIn, db: Session = Depends(get_db)
 
 
 @router.get("")
-def list_participants(rid: int, search: str = "", sort: str = "ticket_asc",
-                      page: int = 1, per_page: int = 50,
+def list_participants(rid: int, search: str = Query(default="", max_length=200),
+                      sort: str = Query(default="ticket_asc", max_length=20),
+                      page: int = Query(default=1, ge=1),
+                      per_page: int = Query(default=50, ge=1, le=200),
                       db: Session = Depends(get_db),
                       admin: Admin = Depends(get_current_admin)):
     """Список участников (по одному вхождению на участника) с поиском/сортировкой/пагинацией."""
     _check_raffle(db, rid)
-    parts = db.query(Participant).filter(Participant.raffle_id == rid).all()
+    allowed_sorts = {"ticket_asc", "ticket_desc", "date_asc", "date_desc", "name_asc"}
+    if sort not in allowed_sorts:
+        raise HTTPException(422, "Недопустимый параметр сортировки.")
+    # Load tickets in one additional query instead of one query per participant.
+    parts = (db.query(Participant)
+             .options(selectinload(Participant.tickets))
+             .filter(Participant.raffle_id == rid).all())
     s = search.strip().lower()
     rows = []
     for p in parts:
@@ -142,7 +150,7 @@ def list_participants(rid: int, search: str = "", sort: str = "ticket_asc",
                          "created_at": fmt_dt(t.created_at)} for t in tickets_sorted],
             "ticket_numbers": nums,
             "primary_ticket": nums[0] if nums else "",
-            "active_count": sum(1 for t in p.tickets if t.is_active),
+            "active_count": sum(1 for t in p.tickets if t.is_active) if p.is_active else 0,
         }
         if s:
             hay = " ".join([p.full_name.lower(), p.phone, p.phone_normalized] +
@@ -170,7 +178,7 @@ def list_participants(rid: int, search: str = "", sort: str = "ticket_asc",
     stats = {
         "participants_total": len(parts),
         "tickets_total": sum(len(p.tickets) for p in parts),
-        "tickets_active": sum(sum(1 for t in p.tickets if t.is_active) for p in parts),
+        "tickets_active": sum(sum(1 for t in p.tickets if t.is_active) for p in parts if p.is_active),
         "tickets_cancelled": sum(sum(1 for t in p.tickets if not t.is_active) for p in parts),
     }
     return {"rows": rows[start:start + per_page], "total": total, "page": page,

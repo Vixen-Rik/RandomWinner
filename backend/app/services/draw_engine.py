@@ -36,14 +36,10 @@ def conduct_draw(db: Session, raffle_id: int, winners_count: int,
         )
         .all()
     )
-    participants_total = (
-        db.query(Participant)
-        .filter(Participant.raffle_id == raffle_id, Participant.is_active.is_(True))
-        .count()
-    )
     if not tickets:
         raise ValueError("В розыгрыше нет ни одного активного номерка. Добавьте участников или проверьте, что номерки не отменены.")
 
+    # Count only people who actually have at least one eligible ticket.
     unique_people = len({t.participant_id for t in tickets})
     max_possible = unique_people if unique_winner_per_person else len(tickets)
     if winners_count > max_possible:
@@ -87,7 +83,7 @@ def conduct_draw(db: Session, raffle_id: int, winners_count: int,
             raffle_id=raffle_id,
             winners_count_requested=winners_count,
             unique_winner_per_person=unique_winner_per_person,
-            participants_count=participants_total,
+            participants_count=unique_people,
             tickets_count=len(tickets),
             seed_hash=seed_hash,
         )

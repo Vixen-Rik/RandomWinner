@@ -153,7 +153,7 @@ export const api = {
   participants: (rid: number, p: { search?: string; sort?: string; page?: number; per_page?: number }) =>
     request<ParticipantsPage>(`/api/raffles/${rid}/participants${qs(p)}`),
   participantDetail: (rid: number, pid: number) =>
-    request<{ id: number; full_name: string; phone: string; tickets: TicketInfo[]; wins: { draw_id: number; place: number; ticket_number: string; conducted_at: string }[]; comment: string; is_active: string } & ParticipantRow>(`/api/raffles/${rid}/participants/${pid}`),
+    request<{ id: number; full_name: string; phone: string; tickets: TicketInfo[]; wins: { draw_id: number; place: number; ticket_number: string; conducted_at: string }[]; comment: string; is_active: boolean } & ParticipantRow>(`/api/raffles/${rid}/participants/${pid}`),
   addParticipant: (rid: number, b: { ticket_number: string; full_name: string; phone: string; comment: string; allow_duplicate_phone: boolean }) =>
     request(`/api/raffles/${rid}/participants`, { method: 'POST', body: JSON.stringify(b) }),
   editParticipant: (rid: number, pid: number, b: { full_name?: string; phone?: string; comment?: string; allow_duplicate_phone?: boolean }) =>

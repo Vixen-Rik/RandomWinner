@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react'
-import { api, ApiError, setToken } from '../api/client'
+import { api, ApiError, clearToken, setToken } from '../api/client'
 import { Spinner } from '../components/ui'
 
 export default function Login({ onLogin }: { onLogin: (username: string) => void }) {
@@ -34,7 +34,21 @@ export default function Login({ onLogin }: { onLogin: (username: string) => void
     setErr(''); setBusy(true)
     try {
       const f = new FormData(e.target as HTMLFormElement)
-      await api.changePassword(String(f.get('old')), String(f.get('new1')))
+      const newPassword = String(f.get('new1') || '')
+      const confirmPassword = String(f.get('new2') || '')
+      if (newPassword !== confirmPassword) {
+        setErr('Новые пароли не совпадают.')
+        setBusy(false)
+        return
+      }
+      if (new TextEncoder().encode(newPassword).length > 72) {
+        setErr('Пароль не должен превышать 72 байта в UTF-8.')
+        setBusy(false)
+        return
+      }
+      await api.changePassword(String(f.get('old')), newPassword)
+      // Backend revokes every active session after a password change.
+      clearToken()
       alert('Пароль изменён. Войдите с новым паролем.')
       setWarnDefault(false); setPassword(''); setBusy(false)
     } catch (ex) {
@@ -83,8 +97,8 @@ export default function Login({ onLogin }: { onLogin: (username: string) => void
           <form onSubmit={changeNow}>
             <div className="alert alert-warn">
               <span className="a-icon">🔐</span>
-              <span><b>Обязательная смена пароля.</b> Используется пароль по умолчанию (admin/admin123).
-                Задайте новый пароль длиной не менее 6 символов, чтобы защитить данные участников.</span>
+              <span><b>Обязательная смена пароля.</b> Используется пароль первичной настройки или прежний слабый пароль.
+                Задайте новый пароль длиной не менее 12 символов, чтобы защитить данные участников.</span>
             </div>
             <div className="field">
               <label>Текущий (старый) пароль <span className="req">*</span></label>
@@ -92,15 +106,14 @@ export default function Login({ onLogin }: { onLogin: (username: string) => void
             </div>
             <div className="field">
               <label>Новый пароль <span className="req">*</span></label>
-              <input className="input" type="password" name="new1" minLength={6} required />
-              <div className="hint">Минимум 6 символов. Пароль хранится только в виде bcrypt-хэша.</div>
+              <input className="input" type="password" name="new1" minLength={12} maxLength={72} required />
+              <div className="hint">Минимум 12 символов, максимум 72 байта в UTF-8. Пароль хранится только в виде bcrypt-хэша.</div>
             </div>
             <div className="field">
               <label>Повторите новый пароль <span className="req">*</span></label>
-              <input className="input" type="password" name="new2" minLength={6} required />
+              <input className="input" type="password" name="new2" minLength={12} maxLength={72} required />
             </div>
             <div className="modal-actions">
-              <button type="button" className="btn" onClick={() => onLogin(username)}>Всё равно продолжить</button>
               <button className="btn btn-primary">Сменить пароль</button>
             </div>
           </form>

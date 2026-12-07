@@ -1,13 +1,18 @@
 """Конфигурация приложения Aroma Shopping Raffle."""
 from pathlib import Path
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent  # /workspace
 
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=BASE_DIR / "backend" / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
     APP_NAME: str = "Aroma Shopping — Розыгрыши"
-    SECRET_KEY: str = "change-me-in-production-9f8a7b6c5d4e3f2a1b0c"
     DATABASE_URL: str = f"sqlite:///{BASE_DIR / 'data' / 'raffle.db'}"
     BACKUP_DIR: str = str(BASE_DIR / "data" / "backups")
     SESSION_HOURS: int = 12
@@ -15,7 +20,9 @@ class Settings(BaseSettings):
     AUTO_BACKUP_INTERVAL_MINUTES: int = 60
     MAX_BACKUPS_KEEP: int = 48
     DEFAULT_ADMIN_USERNAME: str = "admin"
-    DEFAULT_ADMIN_PASSWORD: str = "admin123"
+    # Обязателен только при первом запуске пустой базы. Задаётся через окружение.
+    # Не используем слабый пароль по умолчанию.
+    DEFAULT_ADMIN_PASSWORD: str = ""
 
 
 settings = Settings()

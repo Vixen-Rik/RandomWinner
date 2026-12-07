@@ -1,6 +1,27 @@
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
 *.db
 *.db-shm
 *.db-wal
 data/backups/
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Frontend build and installed dependencies
+frontend/node_modules/
+frontend/dist/
+
+# Local OS/editor files
+.DS_Store
+.vscode/
+
+# Local logs and build metadata
+*.log
+*.tsbuildinfo
