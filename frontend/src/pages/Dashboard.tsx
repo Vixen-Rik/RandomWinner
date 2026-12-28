@@ -109,6 +109,7 @@ export function actionLabel(a: string): string {
     cancel_ticket: 'Номерок отменён', restore_ticket: 'Номерок восстановлен',
     deactivate_participant: 'Участник снят с участия', activate_participant: 'Участник возвращён в участие',
     conduct_draw: 'Проведён розыгрыш', create_backup: 'Создана резервная копия',
+    upload_backup: 'Загружена резервная копия',
     restore_backup: 'Восстановление из копии', import_participants: 'Импорт участников',
   }
   return map[a] || a

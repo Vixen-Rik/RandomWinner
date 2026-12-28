@@ -108,6 +108,10 @@ export interface BackupRecord {
   id: number; filename: string; created_at: string; size_bytes: number
   checksum_sha256: string; kind: string; note: string
 }
+export interface UploadedBackup {
+  id: number; filename: string
+  raffles: number; participants: number; tickets: number; draws: number
+}
 export interface ImportPreviewItem {
   row: number; ticket: string; name: string; phone: string
   status: 'ok' | 'duplicate_ticket' | 'duplicate_phone' | 'invalid'; messages: string[]
@@ -185,6 +189,10 @@ export const api = {
 
   listBackups: () => request<BackupRecord[]>('/api/backups'),
   createBackup: (note: string) => request('/api/backups', { method: 'POST', body: JSON.stringify({ note }) }),
+  uploadBackup: (file: File) => {
+    const fd = new FormData(); fd.append('file', file)
+    return request<UploadedBackup>('/api/backups/upload', { method: 'POST', body: fd })
+  },
   verifyBackup: (id: number) => request<{ ok: boolean; message: string }>(`/api/backups/${id}/verify`, { method: 'POST' }),
   restoreBackup: (id: number, confirmName: string) =>
     request<{ ok: boolean; message: string }>(`/api/backups/${id}/restore${qs({ confirm_name: confirmName })}`, { method: 'POST' }),

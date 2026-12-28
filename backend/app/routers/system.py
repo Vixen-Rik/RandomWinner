@@ -1,12 +1,19 @@
 """Резервные копии, журнал действий, настройки."""
-from fastapi import APIRouter, Depends, HTTPException
+import os
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from ..config import settings
 from ..database import get_db
 from ..models import Admin, AuditLog, BackupRecord
 from ..services.auth import get_current_admin
-from ..services.backup import create_backup, verify_backup, restore_backup, _backup_path
+from ..services.backup import (
+    create_backup, import_backup, verify_backup, restore_backup, _backup_path,
+)
+
+MAX_BACKUP_UPLOAD_BYTES = 100 * 1024 * 1024
 
 router = APIRouter(prefix="/api", tags=["system"])
 
@@ -30,6 +37,21 @@ def make_backup(body: BackupIn, db: Session = Depends(get_db),
                 admin: Admin = Depends(get_current_admin)):
     rec = create_backup(db, kind="manual", note=body.note, admin_username=admin.username)
     return {"id": rec.id, "filename": rec.filename}
+
+
+@router.post("/backups/upload")
+def upload_backup(file: UploadFile = File(...), db: Session = Depends(get_db),
+                  admin: Admin = Depends(get_current_admin)):
+    """Принять копию с другого компьютера. Восстановление — отдельным шагом."""
+    content = file.file.read(MAX_BACKUP_UPLOAD_BYTES + 1)
+    if len(content) > MAX_BACKUP_UPLOAD_BYTES:
+        raise HTTPException(413, "Файл слишком большой (макс. 100 МБ).")
+    try:
+        rec, summary = import_backup(db, content, file.filename or "копия",
+                                     admin_username=admin.username)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"id": rec.id, "filename": rec.filename, **summary}
 
 
 @router.post("/backups/{bid}/verify")

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, api, AuditEntry, BackupRecord, Draw, Raffle } from '../api/client'
+import { ApiError, api, AuditEntry, BackupRecord, Draw, Raffle, UploadedBackup } from '../api/client'
 import { actionLabel } from './Dashboard'
 import { Empty, Spinner } from '../components/ui'
 import { clearToken } from '../api/client'
@@ -11,6 +11,10 @@ function message(error: unknown): string {
     return error.message
   }
   return 'Не удалось выполнить операцию.'
+}
+
+const BACKUP_KINDS: Record<string, string> = {
+  manual: 'Вручную', auto: 'Автоматически', 'pre-restore': 'Перед заменой', uploaded: 'Загружена',
 }
 
 export function HistoryPage() {
@@ -75,6 +79,7 @@ export function BackupsPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [uploaded, setUploaded] = useState<UploadedBackup | null>(null)
   const [verification, setVerification] = useState<Record<number, string>>({})
 
   const load = useCallback(async () => {
@@ -124,9 +129,25 @@ export function BackupsPage() {
       setError('Имя файла не совпадает. Восстановление отменено.')
       return
     }
+    await runRestore(backup.id, backup.filename)
+  }
+
+  async function upload(file: File) {
+    setBusy(true); setError(''); setSuccess(''); setUploaded(null)
+    try {
+      setUploaded(await api.uploadBackup(file))
+      await load()
+    } catch (ex) {
+      setError(message(ex))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function runRestore(id: number, filename: string) {
     setBusy(true); setError(''); setSuccess('')
     try {
-      await api.restoreBackup(backup.id, entered)
+      await api.restoreBackup(id, filename)
       clearToken()
       window.alert('Данные восстановлены. Выполните повторный вход.')
       window.location.assign('/login')
@@ -153,6 +174,26 @@ export function BackupsPage() {
         </div>
         <button className="btn btn-primary" onClick={() => void create()} disabled={busy}>Создать копию</button>
       </div>
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card-title">Загрузить копию с другого компьютера</div>
+        <p className="hint" style={{ marginBottom: 12 }}>На другом компьютере нажмите «Создать копию», затем «Скачать», и выберите этот файл здесь. Сначала покажем, что внутри, и только потом спросим о замене.</p>
+        <input className="input" type="file" accept=".db" aria-label="Файл резервной копии" disabled={busy}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            if (file) void upload(file)
+          }} />
+        {uploaded && (
+          <div style={{ marginTop: 14 }}>
+            <div className="alert alert-success">Копия подходит. Розыгрышей: {uploaded.raffles}, участников: {uploaded.participants}, номерков: {uploaded.tickets}, проведённых запусков: {uploaded.draws}.</div>
+            <p className="hint" style={{ margin: '10px 0' }}>При замене все нынешние данные сменятся данными из копии. Текущая база сохранится в списке ниже. Входить нужно будет с паролем из загруженной копии.</p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="btn btn-danger" disabled={busy} onClick={() => void runRestore(uploaded.id, uploaded.filename)}>Заменить данные</button>
+              <button className="btn" disabled={busy} onClick={() => setUploaded(null)}>Не сейчас</button>
+            </div>
+          </div>
+        )}
+      </div>
       <div className="card">
         <div className="card-title">Сохранённые копии</div>
         {loading ? <Spinner /> : backups.length === 0 ? <Empty icon="💾" text="Резервных копий пока нет." /> : (
@@ -163,7 +204,7 @@ export function BackupsPage() {
                 <tr key={backup.id}>
                   <td>{backup.filename}</td>
                   <td className="mono">{backup.created_at}</td>
-                  <td>{backup.kind}</td>
+                  <td>{BACKUP_KINDS[backup.kind] || backup.kind}</td>
                   <td>{(backup.size_bytes / 1024).toFixed(1)} КБ</td>
                   <td>{backup.note}</td>
                   <td>
@@ -215,7 +256,7 @@ export function AuditPage() {
           <label>Фильтр по действию</label>
           <select className="select" value={action} onChange={(e) => setAction(e.target.value)}>
             <option value="">Все действия</option>
-            {['login','change_password','create_raffle','update_raffle','archive_raffle','unarchive_raffle','delete_raffle','add_participant','edit_participant','delete_participant','conduct_draw','create_backup','restore_backup','import_participants'].map((value) => <option key={value} value={value}>{actionLabel(value)}</option>)}
+            {['login','change_password','create_raffle','update_raffle','archive_raffle','unarchive_raffle','delete_raffle','add_participant','edit_participant','delete_participant','conduct_draw','create_backup','upload_backup','restore_backup','import_participants'].map((value) => <option key={value} value={value}>{actionLabel(value)}</option>)}
           </select>
         </div>
         {loading ? <Spinner /> : items.length === 0 ? <Empty icon="📋" text="Записей пока нет." /> : (
