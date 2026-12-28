@@ -25,3 +25,6 @@ frontend/dist/
 # Local logs and build metadata
 *.log
 *.tsbuildinfo
+
+# Windows package
+release/
